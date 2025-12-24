@@ -64,18 +64,60 @@ function normalizePricingModel(model: string): string {
   return lower.replace(/\s+/g, '_');
 }
 
+// Parse entire CSV handling multi-line quoted fields
+function parseCSV(csvText: string): string[][] {
+  const rows: string[][] = [];
+  let currentRow: string[] = [];
+  let currentField = '';
+  let inQuotes = false;
+  
+  for (let i = 0; i < csvText.length; i++) {
+    const char = csvText[i];
+    const nextChar = csvText[i + 1];
+    
+    if (char === '"') {
+      if (inQuotes && nextChar === '"') {
+        currentField += '"';
+        i++; // Skip escaped quote
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === ',' && !inQuotes) {
+      currentRow.push(currentField);
+      currentField = '';
+    } else if ((char === '\n' || (char === '\r' && nextChar === '\n')) && !inQuotes) {
+      if (char === '\r') i++; // Skip \r in \r\n
+      currentRow.push(currentField);
+      if (currentRow.length > 1 || currentRow[0] !== '') {
+        rows.push(currentRow);
+      }
+      currentRow = [];
+      currentField = '';
+    } else if (char !== '\r') {
+      currentField += char;
+    }
+  }
+  
+  // Don't forget last field/row
+  if (currentField || currentRow.length > 0) {
+    currentRow.push(currentField);
+    rows.push(currentRow);
+  }
+  
+  return rows;
+}
+
 export async function seedAccountsFromCSV(csvText: string): Promise<{ success: number; errors: string[] }> {
-  const lines = csvText.split('\n');
-  const headers = parseCSVLine(lines[0]);
+  const rows = parseCSV(csvText);
+  const headers = rows[0];
   
   const results = { success: 0, errors: [] as string[] };
   
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line) continue;
+  for (let i = 1; i < rows.length; i++) {
+    const values = rows[i];
+    if (values.length < 3) continue; // Skip invalid rows
     
     try {
-      const values = parseCSVLine(line);
       const row: Record<string, string> = {};
       headers.forEach((header, idx) => {
         row[header] = values[idx] || '';
