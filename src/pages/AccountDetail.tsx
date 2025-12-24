@@ -123,13 +123,33 @@ const MeddiccSection = ({ accountId, meddiccScores }: { accountId: string; meddi
     setIsEditing(false);
   };
 
+  const filledCount = MEDDICC_FIELDS.filter(
+    (field) => meddiccScores?.[field.key] && String(meddiccScores[field.key]).trim() !== ""
+  ).length;
+  const completionPercent = Math.round((filledCount / MEDDICC_FIELDS.length) * 100);
+
   return (
     <Card className="border-border">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <div>
-            <CardTitle className="text-sm font-medium">MEDDICC</CardTitle>
-            <CardDescription>Sales qualification methodology</CardDescription>
+          <div className="flex items-center gap-4">
+            <div>
+              <CardTitle className="text-sm font-medium">MEDDICC</CardTitle>
+              <CardDescription>Sales qualification methodology</CardDescription>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="h-2 w-24 rounded-full bg-muted overflow-hidden">
+                <div 
+                  className={`h-full transition-all ${
+                    completionPercent === 100 ? "bg-status-won" : 
+                    completionPercent >= 50 ? "bg-status-new" : 
+                    "bg-status-at-risk"
+                  }`}
+                  style={{ width: `${completionPercent}%` }}
+                />
+              </div>
+              <span className="text-xs text-muted-foreground">{filledCount}/{MEDDICC_FIELDS.length}</span>
+            </div>
           </div>
           {isEditing ? (
             <div className="flex gap-2">
