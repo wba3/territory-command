@@ -10,6 +10,7 @@ import AccountDetail from "./pages/AccountDetail";
 import PowerBase from "./pages/PowerBase";
 import Forecast from "./pages/Forecast";
 import Settings from "./pages/Settings";
+import SeedData from "./pages/SeedData";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -34,6 +35,7 @@ const App = () => (
             <Route path="/account/:id/powerbase" element={<PowerBase />} />
             <Route path="/forecast" element={<Forecast />} />
             <Route path="/settings" element={<Settings />} />
+            <Route path="/seed" element={<SeedData />} />
           </Route>
           
           {/* 404 */}
