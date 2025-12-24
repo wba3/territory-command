@@ -6,6 +6,16 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Json } from "@/integrations/supabase/types";
+
+const MEDDICC_KEYS = ["metrics", "economic_buyer", "decision_criteria", "decision_process", "identify_pain", "champion", "competition"];
+
+const getMeddiccCompletion = (scores: Json | null) => {
+  if (!scores || typeof scores !== 'object' || Array.isArray(scores)) return 0;
+  const scoreObj = scores as Record<string, unknown>;
+  const filled = MEDDICC_KEYS.filter(key => scoreObj[key] && String(scoreObj[key]).trim() !== "").length;
+  return Math.round((filled / MEDDICC_KEYS.length) * 100);
+};
 
 const getHealthBadge = (health: number | null) => {
   if (health === null) health = 50;
@@ -44,7 +54,7 @@ const Dashboard = () => {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('accounts')
-        .select('id, name, website, industry, stage, priority, health, deal_size, annual_revenue, pricing_model')
+        .select('id, name, website, industry, stage, priority, health, deal_size, annual_revenue, pricing_model, meddicc_scores')
         .order('priority', { ascending: false })
         .order('name');
       
@@ -162,7 +172,7 @@ const Dashboard = () => {
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Account</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Website</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Stage</th>
-                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Pricing</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">MEDDICC</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Health</th>
                     <th className="text-right py-3 px-4 text-sm font-medium text-muted-foreground">Actions</th>
                   </tr>
@@ -180,7 +190,26 @@ const Dashboard = () => {
                       </td>
                       <td className="py-3 px-4 text-sm text-muted-foreground">{account.website || "—"}</td>
                       <td className="py-3 px-4 text-sm text-muted-foreground">{capitalizeStage(account.stage)}</td>
-                      <td className="py-3 px-4 text-sm text-muted-foreground">{account.pricing_model?.replace(/_/g, ' ') || "—"}</td>
+                      <td className="py-3 px-4">
+                        {(() => {
+                          const completion = getMeddiccCompletion(account.meddicc_scores);
+                          return (
+                            <div className="flex items-center gap-2">
+                              <div className="h-1.5 w-12 rounded-full bg-muted overflow-hidden">
+                                <div 
+                                  className={`h-full ${
+                                    completion === 100 ? "bg-status-won" : 
+                                    completion >= 50 ? "bg-status-new" : 
+                                    "bg-status-at-risk"
+                                  }`}
+                                  style={{ width: `${completion}%` }}
+                                />
+                              </div>
+                              <span className="text-xs text-muted-foreground">{completion}%</span>
+                            </div>
+                          );
+                        })()}
+                      </td>
                       <td className="py-3 px-4">{getHealthBadge(account.health)}</td>
                       <td className="py-3 px-4 text-right">
                         <Button variant="ghost" size="sm" asChild>
