@@ -1,4 +1,6 @@
 import { useParams, Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
 import { 
   Building2, 
   Globe, 
@@ -8,7 +10,8 @@ import {
   Calendar,
   ExternalLink,
   Network,
-  ArrowLeft
+  ArrowLeft,
+  Loader2
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -16,21 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 
-// Placeholder data
-const accountData = {
-  id: "1",
-  name: "Acme Corporation",
-  website: "www.acme.com",
-  industry: "Technology",
-  employees: "5,000-10,000",
-  revenue: "$500M - $1B",
-  location: "San Francisco, CA",
-  stage: "Negotiation",
-  value: "$450,000",
-  health: "healthy",
-  description: "Acme Corporation is a leading technology company specializing in enterprise software solutions.",
-};
-
+// Placeholder contacts/activities - will be connected to real data later
 const contacts = [
   { id: "1", name: "Sarah Chen", title: "VP of Engineering", email: "sarah.chen@acme.com", relationship: "Champion" },
   { id: "2", name: "Michael Roberts", title: "CTO", email: "m.roberts@acme.com", relationship: "Decision Maker" },
@@ -54,8 +43,93 @@ const getRelationshipBadge = (relationship: string) => {
   }
 };
 
+const getStageBadgeClass = (stage: string | null) => {
+  switch (stage?.toLowerCase()) {
+    case "negotiation":
+    case "won":
+      return "bg-status-won/10 text-status-won border-status-won/20";
+    case "discovery":
+    case "qualification":
+      return "bg-status-new/10 text-status-new border-status-new/20";
+    case "proposal":
+      return "bg-primary/10 text-primary border-primary/20";
+    default:
+      return "bg-muted text-muted-foreground border-border";
+  }
+};
+
+const formatCurrency = (value: number | null) => {
+  if (!value) return "—";
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(value);
+};
+
+const formatEmployeeCount = (count: number | null) => {
+  if (!count) return "—";
+  if (count >= 10000) return `${Math.round(count / 1000)}K+`;
+  if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
+  return count.toLocaleString();
+};
+
 const AccountDetail = () => {
   const { id } = useParams();
+
+  const { data: account, isLoading, error } = useQuery({
+    queryKey: ["account", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("accounts")
+        .select("*")
+        .eq("id", id)
+        .maybeSingle();
+      
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!id,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (error || !account) {
+    return (
+      <div className="space-y-6">
+        <Button variant="ghost" size="sm" asChild className="gap-2">
+          <Link to="/dashboard">
+            <ArrowLeft className="h-4 w-4" />
+            Back to Dashboard
+          </Link>
+        </Button>
+        <Card className="border-destructive">
+          <CardContent className="pt-6">
+            <p className="text-destructive">Account not found or error loading data.</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // Extract clay_data fields
+  const clayData = account.clay_data as Record<string, unknown> | null;
+  const locality = clayData?.original_row && typeof clayData.original_row === 'object' 
+    ? (clayData.original_row as Record<string, unknown>)?.Locality as string | undefined
+    : undefined;
+  const description = clayData?.original_row && typeof clayData.original_row === 'object'
+    ? (clayData.original_row as Record<string, unknown>)?.Description as string | undefined
+    : undefined;
+  const gtmSummary = clayData?.gtm_summary as string | undefined;
+  const investors = clayData?.investors as string | undefined;
+  const freeTrial = clayData?.free_trial as string | undefined;
 
   return (
     <div className="space-y-6">
@@ -75,20 +149,44 @@ const AccountDetail = () => {
           </div>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold text-foreground">{accountData.name}</h1>
-              <Badge variant="outline" className="bg-status-won/10 text-status-won border-status-won/20">
-                {accountData.stage}
+              <h1 className="text-2xl font-semibold text-foreground">{account.name}</h1>
+              <Badge variant="outline" className={getStageBadgeClass(account.stage)}>
+                {account.stage || "Prospect"}
               </Badge>
+              {account.priority && (
+                <Badge variant="outline" className={
+                  account.priority === "high" ? "bg-status-at-risk/10 text-status-at-risk border-status-at-risk/20" :
+                  account.priority === "medium" ? "bg-status-new/10 text-status-new border-status-new/20" :
+                  "bg-muted text-muted-foreground border-border"
+                }>
+                  {account.priority} priority
+                </Badge>
+              )}
             </div>
             <div className="flex items-center gap-4 mt-1 text-sm text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <Globe className="h-3 w-3" />
-                {accountData.website}
-              </span>
-              <span className="flex items-center gap-1">
-                <MapPin className="h-3 w-3" />
-                {accountData.location}
-              </span>
+              {account.website && (
+                <a 
+                  href={`https://${account.website}`} 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 hover:text-primary transition-colors"
+                >
+                  <Globe className="h-3 w-3" />
+                  {account.website}
+                </a>
+              )}
+              {locality && (
+                <span className="flex items-center gap-1">
+                  <MapPin className="h-3 w-3" />
+                  {locality}
+                </span>
+              )}
+              {account.industry && (
+                <span className="flex items-center gap-1">
+                  <Building2 className="h-3 w-3" />
+                  {account.industry}
+                </span>
+              )}
             </div>
           </div>
         </div>
@@ -103,24 +201,33 @@ const AccountDetail = () => {
         </div>
       </div>
 
+      {/* Description */}
+      {description && (
+        <Card className="border-border">
+          <CardContent className="pt-4">
+            <p className="text-sm text-muted-foreground whitespace-pre-line">{description}</p>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Quick Stats */}
       <div className="grid gap-4 md:grid-cols-4">
         <Card className="border-border">
           <CardContent className="pt-4">
             <div className="flex items-center gap-2 text-muted-foreground text-sm">
               <DollarSign className="h-4 w-4" />
-              Pipeline Value
+              Deal Size
             </div>
-            <p className="text-xl font-semibold mt-1">{accountData.value}</p>
+            <p className="text-xl font-semibold mt-1">{formatCurrency(account.deal_size)}</p>
           </CardContent>
         </Card>
         <Card className="border-border">
           <CardContent className="pt-4">
             <div className="flex items-center gap-2 text-muted-foreground text-sm">
-              <Users className="h-4 w-4" />
-              Contacts
+              <DollarSign className="h-4 w-4" />
+              Annual Revenue
             </div>
-            <p className="text-xl font-semibold mt-1">{contacts.length}</p>
+            <p className="text-xl font-semibold mt-1">{formatCurrency(account.annual_revenue)}</p>
           </CardContent>
         </Card>
         <Card className="border-border">
@@ -129,19 +236,87 @@ const AccountDetail = () => {
               <Building2 className="h-4 w-4" />
               Employees
             </div>
-            <p className="text-xl font-semibold mt-1">{accountData.employees}</p>
+            <p className="text-xl font-semibold mt-1">{formatEmployeeCount(account.employee_count)}</p>
           </CardContent>
         </Card>
         <Card className="border-border">
           <CardContent className="pt-4">
             <div className="flex items-center gap-2 text-muted-foreground text-sm">
               <Calendar className="h-4 w-4" />
-              Last Activity
+              Health Score
             </div>
-            <p className="text-xl font-semibold mt-1">2 days ago</p>
+            <p className="text-xl font-semibold mt-1">{account.health ?? 50}%</p>
           </CardContent>
         </Card>
       </div>
+
+      {/* Additional Info Cards */}
+      <div className="grid gap-4 md:grid-cols-2">
+        {gtmSummary && (
+          <Card className="border-border">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium">GTM Summary</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">{gtmSummary}</p>
+            </CardContent>
+          </Card>
+        )}
+        {investors && (
+          <Card className="border-border">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium">Investors</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">{investors}</p>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {/* Entry Points & Value Drivers */}
+      <div className="grid gap-4 md:grid-cols-2">
+        {account.entry_points && account.entry_points.length > 0 && (
+          <Card className="border-border">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium">Entry Points</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-2">
+                {account.entry_points.map((point, idx) => (
+                  <Badge key={idx} variant="secondary">{point}</Badge>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+        {account.value_drivers && account.value_drivers.length > 0 && (
+          <Card className="border-border">
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-medium">Value Drivers</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-wrap gap-2">
+                {account.value_drivers.map((driver, idx) => (
+                  <Badge key={idx} variant="outline">{driver}</Badge>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {/* Hypothesis */}
+      {account.hypothesis && (
+        <Card className="border-border">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm font-medium">Hypothesis</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">{account.hypothesis}</p>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Tabs */}
       <Tabs defaultValue="contacts" className="space-y-4">
