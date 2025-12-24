@@ -250,6 +250,53 @@ const AccountDetail = () => {
         </Card>
       </div>
 
+      {/* MEDDICC Scoring */}
+      <Card className="border-border">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-medium">MEDDICC Score</CardTitle>
+          <CardDescription>Sales qualification methodology breakdown</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-3 md:grid-cols-7">
+            {[
+              { key: "metrics", label: "Metrics", description: "Quantified benefits" },
+              { key: "economic_buyer", label: "Economic Buyer", description: "Access to decision maker" },
+              { key: "decision_criteria", label: "Decision Criteria", description: "Requirements defined" },
+              { key: "decision_process", label: "Decision Process", description: "Steps understood" },
+              { key: "identify_pain", label: "Identify Pain", description: "Pain points discovered" },
+              { key: "champion", label: "Champion", description: "Internal advocate" },
+              { key: "competition", label: "Competition", description: "Competitive landscape" },
+            ].map((item) => {
+              const scores = account.meddicc_scores as Record<string, number> | null;
+              const score = scores?.[item.key] ?? 0;
+              const getScoreColor = (s: number) => {
+                if (s >= 8) return "text-status-won";
+                if (s >= 5) return "text-status-new";
+                if (s >= 3) return "text-status-at-risk";
+                return "text-muted-foreground";
+              };
+              const getBgColor = (s: number) => {
+                if (s >= 8) return "bg-status-won/20";
+                if (s >= 5) return "bg-status-new/20";
+                if (s >= 3) return "bg-status-at-risk/20";
+                return "bg-muted";
+              };
+              return (
+                <div key={item.key} className="text-center space-y-2">
+                  <div className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${getBgColor(score)}`}>
+                    <span className={`text-lg font-bold ${getScoreColor(score)}`}>{score}</span>
+                  </div>
+                  <div>
+                    <p className="text-xs font-medium text-foreground">{item.label}</p>
+                    <p className="text-[10px] text-muted-foreground">{item.description}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Additional Info Cards */}
       <div className="grid gap-4 md:grid-cols-2">
         {gtmSummary && (
