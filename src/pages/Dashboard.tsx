@@ -3,61 +3,89 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { Skeleton } from "@/components/ui/skeleton";
 
-// Placeholder data
-const stats = [
-  {
-    title: "Total Accounts",
-    value: "40",
-    change: "+2",
-    changeType: "positive" as const,
-    icon: Building2,
-  },
-  {
-    title: "Pipeline Value",
-    value: "$4.2M",
-    change: "+12%",
-    changeType: "positive" as const,
-    icon: DollarSign,
-  },
-  {
-    title: "Active Contacts",
-    value: "156",
-    change: "+8",
-    changeType: "positive" as const,
-    icon: Users,
-  },
-  {
-    title: "Win Rate",
-    value: "34%",
-    change: "-2%",
-    changeType: "negative" as const,
-    icon: TrendingUp,
-  },
-];
-
-const accounts = [
-  { id: "1", name: "Acme Corporation", industry: "Technology", stage: "Negotiation", value: "$450K", health: "healthy" },
-  { id: "2", name: "Global Industries", industry: "Manufacturing", stage: "Discovery", value: "$320K", health: "at-risk" },
-  { id: "3", name: "Tech Dynamics", industry: "Software", stage: "Proposal", value: "$280K", health: "healthy" },
-  { id: "4", name: "Enterprise Solutions", industry: "Consulting", stage: "Qualified", value: "$175K", health: "neutral" },
-  { id: "5", name: "Pacific Holdings", industry: "Finance", stage: "Closed Won", value: "$520K", health: "won" },
-];
-
-const getHealthBadge = (health: string) => {
-  switch (health) {
-    case "healthy":
-      return <Badge variant="outline" className="bg-status-won/10 text-status-won border-status-won/20">Healthy</Badge>;
-    case "at-risk":
-      return <Badge variant="outline" className="bg-status-at-risk/10 text-status-at-risk border-status-at-risk/20">At Risk</Badge>;
-    case "won":
-      return <Badge variant="outline" className="bg-status-won/10 text-status-won border-status-won/20">Won</Badge>;
-    default:
-      return <Badge variant="outline" className="bg-status-inactive/10 text-status-inactive border-status-inactive/20">Neutral</Badge>;
+const getHealthBadge = (health: number | null) => {
+  if (health === null) health = 50;
+  if (health >= 70) {
+    return <Badge variant="outline" className="bg-status-won/10 text-status-won border-status-won/20">Healthy</Badge>;
+  } else if (health >= 40) {
+    return <Badge variant="outline" className="bg-status-inactive/10 text-status-inactive border-status-inactive/20">Neutral</Badge>;
+  } else {
+    return <Badge variant="outline" className="bg-status-at-risk/10 text-status-at-risk border-status-at-risk/20">At Risk</Badge>;
   }
 };
 
+const getPriorityBadge = (priority: string | null) => {
+  if (priority === 'high') {
+    return <Badge variant="outline" className="bg-primary/10 text-primary border-primary/20">High</Badge>;
+  }
+  return null;
+};
+
+const formatCurrency = (amount: number | null) => {
+  if (!amount) return "—";
+  if (amount >= 1_000_000_000) return `$${(amount / 1_000_000_000).toFixed(1)}B`;
+  if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(0)}M`;
+  if (amount >= 1_000) return `$${(amount / 1_000).toFixed(0)}K`;
+  return `$${amount}`;
+};
+
+const capitalizeStage = (stage: string | null) => {
+  if (!stage) return "—";
+  return stage.charAt(0).toUpperCase() + stage.slice(1).replace(/_/g, ' ');
+};
+
 const Dashboard = () => {
+  const { data: accounts, isLoading, error } = useQuery({
+    queryKey: ['accounts'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('accounts')
+        .select('id, name, website, industry, stage, priority, health, deal_size, annual_revenue, pricing_model')
+        .order('priority', { ascending: false })
+        .order('name');
+      
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  const stats = [
+    {
+      title: "Total Accounts",
+      value: accounts?.length?.toString() || "0",
+      change: "+2",
+      changeType: "positive" as const,
+      icon: Building2,
+    },
+    {
+      title: "Pipeline Value",
+      value: formatCurrency(accounts?.reduce((sum, a) => sum + (a.deal_size || 0), 0) || 0),
+      change: "+12%",
+      changeType: "positive" as const,
+      icon: DollarSign,
+    },
+    {
+      title: "High Priority",
+      value: accounts?.filter(a => a.priority === 'high').length?.toString() || "0",
+      change: "+1",
+      changeType: "positive" as const,
+      icon: Users,
+    },
+    {
+      title: "Avg Health",
+      value: accounts?.length 
+        ? `${Math.round(accounts.reduce((sum, a) => sum + (a.health || 50), 0) / accounts.length)}%`
+        : "—",
+      change: "+5%",
+      changeType: "positive" as const,
+      icon: TrendingUp,
+    },
+  ];
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
@@ -65,7 +93,7 @@ const Dashboard = () => {
         <div>
           <h1 className="text-2xl font-semibold text-foreground">Territory Overview</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Q4 2024 • 40 accounts in territory
+            Q4 2024 • {accounts?.length || 0} accounts in territory
           </p>
         </div>
         <Button>
@@ -84,7 +112,7 @@ const Dashboard = () => {
               <stat.icon className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{stat.value}</div>
+              <div className="text-2xl font-bold">{isLoading ? <Skeleton className="h-8 w-16" /> : stat.value}</div>
               <div className="flex items-center gap-1 mt-1">
                 {stat.changeType === "positive" ? (
                   <ArrowUpRight className="h-3 w-3 text-status-won" />
@@ -115,40 +143,56 @@ const Dashboard = () => {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead>
-                <tr className="border-b border-border">
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Account</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Industry</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Stage</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Value</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Health</th>
-                  <th className="text-right py-3 px-4 text-sm font-medium text-muted-foreground">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {accounts.map((account) => (
-                  <tr key={account.id} className="border-b border-border last:border-0 hover:bg-muted/50 transition-colors">
-                    <td className="py-3 px-4">
-                      <Link to={`/account/${account.id}`} className="font-medium text-foreground hover:text-primary transition-colors">
-                        {account.name}
-                      </Link>
-                    </td>
-                    <td className="py-3 px-4 text-sm text-muted-foreground">{account.industry}</td>
-                    <td className="py-3 px-4 text-sm text-muted-foreground">{account.stage}</td>
-                    <td className="py-3 px-4 text-sm font-medium">{account.value}</td>
-                    <td className="py-3 px-4">{getHealthBadge(account.health)}</td>
-                    <td className="py-3 px-4 text-right">
-                      <Button variant="ghost" size="sm" asChild>
-                        <Link to={`/account/${account.id}`}>View</Link>
-                      </Button>
-                    </td>
+          {error && (
+            <div className="text-center py-8 text-status-at-risk">
+              Error loading accounts: {error.message}
+            </div>
+          )}
+          {isLoading ? (
+            <div className="space-y-3">
+              {[...Array(5)].map((_, i) => (
+                <Skeleton key={i} className="h-12 w-full" />
+              ))}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Account</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Website</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Stage</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Pricing</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Health</th>
+                    <th className="text-right py-3 px-4 text-sm font-medium text-muted-foreground">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {accounts?.map((account) => (
+                    <tr key={account.id} className="border-b border-border last:border-0 hover:bg-muted/50 transition-colors">
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2">
+                          <Link to={`/account/${account.id}`} className="font-medium text-foreground hover:text-primary transition-colors">
+                            {account.name}
+                          </Link>
+                          {getPriorityBadge(account.priority)}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 text-sm text-muted-foreground">{account.website || "—"}</td>
+                      <td className="py-3 px-4 text-sm text-muted-foreground">{capitalizeStage(account.stage)}</td>
+                      <td className="py-3 px-4 text-sm text-muted-foreground">{account.pricing_model?.replace(/_/g, ' ') || "—"}</td>
+                      <td className="py-3 px-4">{getHealthBadge(account.health)}</td>
+                      <td className="py-3 px-4 text-right">
+                        <Button variant="ghost" size="sm" asChild>
+                          <Link to={`/account/${account.id}`}>View</Link>
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
