@@ -14,7 +14,81 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      accounts: {
+        Row: {
+          annual_revenue: number | null
+          clay_data: Json | null
+          clay_last_sync: string | null
+          close_date: string | null
+          created_at: string
+          deal_size: number | null
+          employee_count: number | null
+          entry_points: string[] | null
+          health: number | null
+          hypothesis: string | null
+          id: string
+          industry: string | null
+          meddicc_scores: Json | null
+          name: string
+          next_steps: string[] | null
+          pricing_model: string | null
+          priority: string | null
+          risk_factors: string[] | null
+          stage: string | null
+          updated_at: string
+          value_drivers: string[] | null
+          website: string | null
+        }
+        Insert: {
+          annual_revenue?: number | null
+          clay_data?: Json | null
+          clay_last_sync?: string | null
+          close_date?: string | null
+          created_at?: string
+          deal_size?: number | null
+          employee_count?: number | null
+          entry_points?: string[] | null
+          health?: number | null
+          hypothesis?: string | null
+          id?: string
+          industry?: string | null
+          meddicc_scores?: Json | null
+          name: string
+          next_steps?: string[] | null
+          pricing_model?: string | null
+          priority?: string | null
+          risk_factors?: string[] | null
+          stage?: string | null
+          updated_at?: string
+          value_drivers?: string[] | null
+          website?: string | null
+        }
+        Update: {
+          annual_revenue?: number | null
+          clay_data?: Json | null
+          clay_last_sync?: string | null
+          close_date?: string | null
+          created_at?: string
+          deal_size?: number | null
+          employee_count?: number | null
+          entry_points?: string[] | null
+          health?: number | null
+          hypothesis?: string | null
+          id?: string
+          industry?: string | null
+          meddicc_scores?: Json | null
+          name?: string
+          next_steps?: string[] | null
+          pricing_model?: string | null
+          priority?: string | null
+          risk_factors?: string[] | null
+          stage?: string | null
+          updated_at?: string
+          value_drivers?: string[] | null
+          website?: string | null
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
