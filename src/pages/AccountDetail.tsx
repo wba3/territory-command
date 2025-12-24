@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   Building2, 
@@ -11,14 +12,17 @@ import {
   ExternalLink,
   Network,
   ArrowLeft,
-  Loader2
+  Loader2,
+  Save,
+  X
 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/hooks/use-toast";
 // Placeholder contacts/activities - will be connected to real data later
 const contacts = [
   { id: "1", name: "Sarah Chen", title: "VP of Engineering", email: "sarah.chen@acme.com", relationship: "Champion" },
@@ -73,6 +77,99 @@ const formatEmployeeCount = (count: number | null) => {
   if (count >= 10000) return `${Math.round(count / 1000)}K+`;
   if (count >= 1000) return `${(count / 1000).toFixed(1)}K`;
   return count.toLocaleString();
+};
+
+const MEDDICC_FIELDS = [
+  { key: "metrics", label: "Metrics", description: "What are the quantified business benefits?" },
+  { key: "economic_buyer", label: "Economic Buyer", description: "Who has the authority to spend?" },
+  { key: "decision_criteria", label: "Decision Criteria", description: "What requirements must be met?" },
+  { key: "decision_process", label: "Decision Process", description: "What are the steps to a decision?" },
+  { key: "identify_pain", label: "Identify Pain", description: "What problems are they trying to solve?" },
+  { key: "champion", label: "Champion", description: "Who is your internal advocate?" },
+  { key: "competition", label: "Competition", description: "Who else are they considering?" },
+];
+
+const MeddiccSection = ({ accountId, meddiccScores }: { accountId: string; meddiccScores: Record<string, string> | null }) => {
+  const queryClient = useQueryClient();
+  const [isEditing, setIsEditing] = useState(false);
+  const [editedScores, setEditedScores] = useState<Record<string, string>>(
+    meddiccScores || MEDDICC_FIELDS.reduce((acc, field) => ({ ...acc, [field.key]: "" }), {})
+  );
+
+  const updateMutation = useMutation({
+    mutationFn: async (scores: Record<string, string>) => {
+      const { error } = await supabase
+        .from("accounts")
+        .update({ meddicc_scores: scores })
+        .eq("id", accountId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["account", accountId] });
+      setIsEditing(false);
+      toast({ title: "MEDDICC notes saved" });
+    },
+    onError: () => {
+      toast({ title: "Failed to save", variant: "destructive" });
+    },
+  });
+
+  const handleSave = () => {
+    updateMutation.mutate(editedScores);
+  };
+
+  const handleCancel = () => {
+    setEditedScores(meddiccScores || MEDDICC_FIELDS.reduce((acc, field) => ({ ...acc, [field.key]: "" }), {}));
+    setIsEditing(false);
+  };
+
+  return (
+    <Card className="border-border">
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle className="text-sm font-medium">MEDDICC</CardTitle>
+            <CardDescription>Sales qualification methodology</CardDescription>
+          </div>
+          {isEditing ? (
+            <div className="flex gap-2">
+              <Button size="sm" variant="ghost" onClick={handleCancel} disabled={updateMutation.isPending}>
+                <X className="h-4 w-4 mr-1" /> Cancel
+              </Button>
+              <Button size="sm" onClick={handleSave} disabled={updateMutation.isPending}>
+                <Save className="h-4 w-4 mr-1" /> Save
+              </Button>
+            </div>
+          ) : (
+            <Button size="sm" variant="outline" onClick={() => setIsEditing(true)}>
+              Edit
+            </Button>
+          )}
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {MEDDICC_FIELDS.map((field) => (
+            <div key={field.key} className="space-y-1.5">
+              <label className="text-xs font-medium text-foreground">{field.label}</label>
+              {isEditing ? (
+                <Textarea
+                  placeholder={field.description}
+                  value={editedScores[field.key] || ""}
+                  onChange={(e) => setEditedScores((prev) => ({ ...prev, [field.key]: e.target.value }))}
+                  className="min-h-[80px] text-sm resize-none"
+                />
+              ) : (
+                <div className="min-h-[80px] p-2 rounded-md bg-muted/50 text-sm text-muted-foreground">
+                  {(meddiccScores?.[field.key] as string) || <span className="italic">{field.description}</span>}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
 };
 
 const AccountDetail = () => {
@@ -250,52 +347,8 @@ const AccountDetail = () => {
         </Card>
       </div>
 
-      {/* MEDDICC Scoring */}
-      <Card className="border-border">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-medium">MEDDICC Score</CardTitle>
-          <CardDescription>Sales qualification methodology breakdown</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 md:grid-cols-7">
-            {[
-              { key: "metrics", label: "Metrics", description: "Quantified benefits" },
-              { key: "economic_buyer", label: "Economic Buyer", description: "Access to decision maker" },
-              { key: "decision_criteria", label: "Decision Criteria", description: "Requirements defined" },
-              { key: "decision_process", label: "Decision Process", description: "Steps understood" },
-              { key: "identify_pain", label: "Identify Pain", description: "Pain points discovered" },
-              { key: "champion", label: "Champion", description: "Internal advocate" },
-              { key: "competition", label: "Competition", description: "Competitive landscape" },
-            ].map((item) => {
-              const scores = account.meddicc_scores as Record<string, number> | null;
-              const score = scores?.[item.key] ?? 0;
-              const getScoreColor = (s: number) => {
-                if (s >= 8) return "text-status-won";
-                if (s >= 5) return "text-status-new";
-                if (s >= 3) return "text-status-at-risk";
-                return "text-muted-foreground";
-              };
-              const getBgColor = (s: number) => {
-                if (s >= 8) return "bg-status-won/20";
-                if (s >= 5) return "bg-status-new/20";
-                if (s >= 3) return "bg-status-at-risk/20";
-                return "bg-muted";
-              };
-              return (
-                <div key={item.key} className="text-center space-y-2">
-                  <div className={`mx-auto flex h-12 w-12 items-center justify-center rounded-full ${getBgColor(score)}`}>
-                    <span className={`text-lg font-bold ${getScoreColor(score)}`}>{score}</span>
-                  </div>
-                  <div>
-                    <p className="text-xs font-medium text-foreground">{item.label}</p>
-                    <p className="text-[10px] text-muted-foreground">{item.description}</p>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
+      {/* MEDDICC Notes */}
+      <MeddiccSection accountId={account.id} meddiccScores={account.meddicc_scores as Record<string, string> | null} />
 
       {/* Additional Info Cards */}
       <div className="grid gap-4 md:grid-cols-2">
