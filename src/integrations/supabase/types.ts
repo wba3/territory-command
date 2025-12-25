@@ -17,24 +17,45 @@ export type Database = {
       account_activities: {
         Row: {
           account_id: string
+          action_items: Json | null
           activity_type: string
+          attendees: string[] | null
+          completed_at: string | null
           content: string
           created_at: string
+          duration_minutes: number | null
           id: string
+          scheduled_at: string | null
+          title: string | null
+          transcript_url: string | null
         }
         Insert: {
           account_id: string
+          action_items?: Json | null
           activity_type?: string
+          attendees?: string[] | null
+          completed_at?: string | null
           content: string
           created_at?: string
+          duration_minutes?: number | null
           id?: string
+          scheduled_at?: string | null
+          title?: string | null
+          transcript_url?: string | null
         }
         Update: {
           account_id?: string
+          action_items?: Json | null
           activity_type?: string
+          attendees?: string[] | null
+          completed_at?: string | null
           content?: string
           created_at?: string
+          duration_minutes?: number | null
           id?: string
+          scheduled_at?: string | null
+          title?: string | null
+          transcript_url?: string | null
         }
         Relationships: [
           {
