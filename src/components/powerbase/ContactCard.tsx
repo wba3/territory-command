@@ -150,9 +150,22 @@ export const DraggableContactCard = ({ contact, onClick }: DraggableContactCardP
       }
     : undefined;
 
+  const handleClick = (e: React.MouseEvent) => {
+    // Only trigger click if not dragging
+    if (!isDragging && onClick) {
+      onClick();
+    }
+  };
+
   return (
-    <div ref={setNodeRef} style={style} {...listeners} {...attributes}>
-      <ContactCard contact={contact} onClick={onClick} isDragging={isDragging} />
+    <div 
+      ref={setNodeRef} 
+      style={style} 
+      {...listeners} 
+      {...attributes}
+      onClick={handleClick}
+    >
+      <ContactCard contact={contact} isDragging={isDragging} />
     </div>
   );
 };
