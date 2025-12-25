@@ -2,8 +2,9 @@ import { useDraggable } from "@dnd-kit/core";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { Maximize2 } from "lucide-react";
 
-export type PersonaType = 
+export type PersonaType =
   | "economic_buyer" 
   | "champion" 
   | "technical_buyer" 
@@ -69,7 +70,7 @@ export const getPersonaColor = (persona: PersonaType) => personaColors[persona];
 
 interface ContactCardProps {
   contact: Contact;
-  onClick?: () => void;
+  onExpand?: () => void;
   isDragging?: boolean;
   compact?: boolean;
 }
@@ -92,7 +93,7 @@ export const RelationshipDots = ({ strength }: { strength: number }) => {
   );
 };
 
-export const ContactCard = ({ contact, onClick, isDragging, compact }: ContactCardProps) => {
+export const ContactCard = ({ contact, onExpand, isDragging, compact }: ContactCardProps) => {
   const fullName = [contact.first_name, contact.last_name].filter(Boolean).join(" ") || "Unknown";
   const initials = fullName
     .split(" ")
@@ -101,16 +102,29 @@ export const ContactCard = ({ contact, onClick, isDragging, compact }: ContactCa
     .toUpperCase()
     .slice(0, 2);
 
+  const handleExpandClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    onExpand?.();
+  };
+
   return (
     <div
-      onClick={onClick}
       className={cn(
-        "flex flex-col items-center p-4 rounded-xl border-2 bg-card cursor-pointer transition-all hover:shadow-md",
+        "relative flex flex-col items-center p-4 rounded-xl border-2 bg-card transition-all hover:shadow-md",
         getPersonaColor(contact.persona_type),
         isDragging && "opacity-50 shadow-lg",
         compact ? "min-w-[140px] p-3" : "min-w-[160px]"
       )}
     >
+      {onExpand && (
+        <button
+          onClick={handleExpandClick}
+          className="absolute top-2 right-2 p-1.5 rounded-full bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground transition-colors shadow-sm"
+          aria-label="View contact details"
+        >
+          <Maximize2 className="h-3.5 w-3.5" />
+        </button>
+      )}
       <Avatar className={cn("mb-2", compact ? "h-10 w-10" : "h-12 w-12")}>
         <AvatarFallback className="bg-background text-foreground text-sm">
           {initials}
@@ -150,22 +164,14 @@ export const DraggableContactCard = ({ contact, onClick }: DraggableContactCardP
       }
     : undefined;
 
-  const handleClick = (e: React.MouseEvent) => {
-    // Only trigger click if not dragging
-    if (!isDragging && onClick) {
-      onClick();
-    }
-  };
-
   return (
     <div 
       ref={setNodeRef} 
       style={style} 
       {...listeners} 
       {...attributes}
-      onClick={handleClick}
     >
-      <ContactCard contact={contact} isDragging={isDragging} />
+      <ContactCard contact={contact} onExpand={onClick} isDragging={isDragging} />
     </div>
   );
 };
