@@ -240,6 +240,65 @@ export type Database = {
           },
         ]
       }
+      forecast_updates: {
+        Row: {
+          account_id: string
+          created_at: string
+          engagement_stage_snapshot: string | null
+          health_score_snapshot: number | null
+          id: string
+          major_activities_remaining: string | null
+          meddicc_snapshot: Json | null
+          next_steps: string
+          occurred_last_week: string
+          pipeline_value_snapshot: number | null
+          update_date: string
+          updated_at: string
+          week_end: string
+          week_start: string
+        }
+        Insert: {
+          account_id: string
+          created_at?: string
+          engagement_stage_snapshot?: string | null
+          health_score_snapshot?: number | null
+          id?: string
+          major_activities_remaining?: string | null
+          meddicc_snapshot?: Json | null
+          next_steps: string
+          occurred_last_week: string
+          pipeline_value_snapshot?: number | null
+          update_date?: string
+          updated_at?: string
+          week_end: string
+          week_start: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string
+          engagement_stage_snapshot?: string | null
+          health_score_snapshot?: number | null
+          id?: string
+          major_activities_remaining?: string | null
+          meddicc_snapshot?: Json | null
+          next_steps?: string
+          occurred_last_week?: string
+          pipeline_value_snapshot?: number | null
+          update_date?: string
+          updated_at?: string
+          week_end?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "forecast_updates_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
