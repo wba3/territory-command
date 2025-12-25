@@ -14,6 +14,38 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_activities: {
+        Row: {
+          account_id: string
+          activity_type: string
+          content: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          account_id: string
+          activity_type?: string
+          content: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          account_id?: string
+          activity_type?: string
+          content?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_activities_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       accounts: {
         Row: {
           annual_revenue: number | null

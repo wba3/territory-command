@@ -23,17 +23,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
-// Placeholder contacts/activities - will be connected to real data later
+import { ActivitiesSection } from "@/components/account/ActivitiesSection";
+
+// Placeholder contacts - will be connected to real data later
 const contacts = [
   { id: "1", name: "Sarah Chen", title: "VP of Engineering", email: "sarah.chen@acme.com", relationship: "Champion" },
   { id: "2", name: "Michael Roberts", title: "CTO", email: "m.roberts@acme.com", relationship: "Decision Maker" },
   { id: "3", name: "Emily Watson", title: "Director of IT", email: "e.watson@acme.com", relationship: "Influencer" },
-];
-
-const activities = [
-  { id: "1", type: "Meeting", description: "Discovery call with VP Engineering", date: "2024-01-15" },
-  { id: "2", type: "Email", description: "Sent proposal document", date: "2024-01-12" },
-  { id: "3", type: "Note", description: "Competitor evaluation in progress", date: "2024-01-10" },
 ];
 
 const getRelationshipBadge = (relationship: string) => {
@@ -481,27 +477,7 @@ const AccountDetail = () => {
         </TabsContent>
 
         <TabsContent value="activities" className="space-y-4">
-          <Card className="border-border">
-            <CardHeader>
-              <CardTitle>Recent Activities</CardTitle>
-              <CardDescription>Timeline of interactions with this account</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {activities.map((activity) => (
-                  <div key={activity.id} className="flex items-start gap-4 p-3 rounded-lg bg-muted/50">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary text-xs font-medium">
-                      {activity.type[0]}
-                    </div>
-                    <div className="flex-1">
-                      <p className="font-medium text-foreground">{activity.description}</p>
-                      <p className="text-sm text-muted-foreground">{activity.type} • {activity.date}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+          <ActivitiesSection accountId={account.id} />
         </TabsContent>
 
         <TabsContent value="insights" className="space-y-4">
