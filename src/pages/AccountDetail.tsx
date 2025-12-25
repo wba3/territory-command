@@ -24,6 +24,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { ActivitiesSection } from "@/components/account/ActivitiesSection";
+import { ResearchSection } from "@/components/account/ResearchSection";
 
 // Placeholder contacts - will be connected to real data later
 const contacts = [
@@ -362,6 +363,14 @@ const AccountDetail = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* AI Deep Research */}
+      <ResearchSection 
+        accountId={account.id} 
+        accountName={account.name} 
+        website={account.website} 
+        industry={account.industry} 
+      />
 
       {/* MEDDICC Notes */}
       <MeddiccSection accountId={account.id} meddiccScores={account.meddicc_scores as Record<string, string> | null} />

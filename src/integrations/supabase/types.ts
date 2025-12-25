@@ -46,6 +46,44 @@ export type Database = {
           },
         ]
       }
+      account_research: {
+        Row: {
+          account_id: string
+          content: string
+          created_at: string
+          id: string
+          research_type: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          content: string
+          created_at?: string
+          id?: string
+          research_type?: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          content?: string
+          created_at?: string
+          id?: string
+          research_type?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "account_research_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       accounts: {
         Row: {
           annual_revenue: number | null
