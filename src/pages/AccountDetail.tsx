@@ -26,6 +26,7 @@ import { toast } from "@/hooks/use-toast";
 import { ActivitiesSection } from "@/components/account/ActivitiesSection";
 import { ResearchSection } from "@/components/account/ResearchSection";
 import { WebsiteEnrichmentSection } from "@/components/account/WebsiteEnrichmentSection";
+import { SignalMonitorsSection } from "@/components/account/SignalMonitorsSection";
 
 // Placeholder contacts - will be connected to real data later
 const contacts = [
@@ -379,6 +380,12 @@ const AccountDetail = () => {
         accountName={account.name} 
         website={account.website} 
         industry={account.industry} 
+      />
+
+      {/* Signal Monitors */}
+      <SignalMonitorsSection 
+        accountId={account.id}
+        website={account.website}
       />
 
       {/* MEDDICC Notes */}
