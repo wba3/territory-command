@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowLeft, Plus, Users, ZoomIn, ZoomOut, Loader2, Trash2 } from "lucide-react";
+import { ArrowLeft, Plus, Users, ZoomIn, ZoomOut, Loader2, Trash2, Upload } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
@@ -13,7 +13,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFo
 import { Badge } from "@/components/ui/badge";
 import { RelationshipDots, getPersonaColor } from "@/components/powerbase/ContactCard";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-
+import { BulkImportDialog, ParsedContact } from "@/components/powerbase/BulkImportDialog";
 const PowerBase = () => {
   const { id: accountId } = useParams();
   const queryClient = useQueryClient();
@@ -21,6 +21,7 @@ const PowerBase = () => {
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   // Fetch account
   const { data: account } = useQuery({
@@ -123,6 +124,31 @@ const PowerBase = () => {
     },
   });
 
+  // Bulk import
+  const handleBulkImport = async (contacts: ParsedContact[]): Promise<{ success: number; errors: string[] }> => {
+    const results = { success: 0, errors: [] as string[] };
+
+    for (const contact of contacts) {
+      try {
+        const { error } = await supabase.from("contacts").insert({
+          account_id: accountId,
+          ...contact,
+          source: "csv_import",
+        });
+        if (error) {
+          results.errors.push(`${contact.first_name || ""} ${contact.last_name || ""}: ${error.message}`);
+        } else {
+          results.success++;
+        }
+      } catch (err) {
+        results.errors.push(`${contact.first_name || ""} ${contact.last_name || ""}: Unknown error`);
+      }
+    }
+
+    queryClient.invalidateQueries({ queryKey: ["contacts", accountId] });
+    return results;
+  };
+
   const handleFormSubmit = async (data: Partial<Contact>) => {
     if (selectedContact) {
       await updateMutation.mutateAsync({ id: selectedContact.id, data });
@@ -178,6 +204,10 @@ const PowerBase = () => {
           </Button>
           <Button variant="outline" size="icon" onClick={() => setZoom((z) => Math.min(1.5, z + 0.1))}>
             <ZoomIn className="h-4 w-4" />
+          </Button>
+          <Button variant="outline" onClick={() => setIsImportOpen(true)}>
+            <Upload className="h-4 w-4 mr-2" />
+            Import CSV
           </Button>
           <Button onClick={() => { setSelectedContact(null); setIsFormOpen(true); }}>
             <Plus className="h-4 w-4 mr-2" />
@@ -317,6 +347,13 @@ const PowerBase = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Bulk Import Dialog */}
+      <BulkImportDialog
+        open={isImportOpen}
+        onOpenChange={setIsImportOpen}
+        onImport={handleBulkImport}
+      />
 
       {/* Contact Form Dialog */}
       <ContactFormDialog
