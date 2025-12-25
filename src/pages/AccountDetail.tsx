@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/hooks/use-toast";
 import { ActivitiesSection } from "@/components/account/ActivitiesSection";
 import { ResearchSection } from "@/components/account/ResearchSection";
+import { WebsiteEnrichmentSection } from "@/components/account/WebsiteEnrichmentSection";
 
 // Placeholder contacts - will be connected to real data later
 const contacts = [
@@ -363,6 +364,14 @@ const AccountDetail = () => {
           </CardContent>
         </Card>
       </div>
+
+      {/* Website Intelligence */}
+      <WebsiteEnrichmentSection 
+        accountId={account.id}
+        website={account.website}
+        clayData={clayData as any}
+        clayLastSync={account.clay_last_sync}
+      />
 
       {/* AI Deep Research */}
       <ResearchSection 
