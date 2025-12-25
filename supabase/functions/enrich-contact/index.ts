@@ -21,54 +21,20 @@ serve(async (req) => {
       );
     }
 
-    const firecrawlApiKey = Deno.env.get("FIRECRAWL_API_KEY");
-    if (!firecrawlApiKey) {
-      console.error("FIRECRAWL_API_KEY not configured");
+    const perplexityApiKey = Deno.env.get("PERPLEXITY_API_KEY");
+    if (!perplexityApiKey) {
+      console.error("PERPLEXITY_API_KEY not configured");
       return new Response(
-        JSON.stringify({ error: "Enrichment service not configured" }),
+        JSON.stringify({ error: "Enrichment service not configured. Please connect Perplexity in Settings." }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
-    console.log(`Enriching contact ${contactId} from LinkedIn: ${linkedinUrl}`);
-
-    // Scrape the LinkedIn profile using Firecrawl
-    const scrapeResponse = await fetch("https://api.firecrawl.dev/v1/scrape", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${firecrawlApiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        url: linkedinUrl,
-        formats: ["markdown"],
-      }),
-    });
-
-    if (!scrapeResponse.ok) {
-      const errorText = await scrapeResponse.text();
-      console.error("Firecrawl error:", scrapeResponse.status, errorText);
-      return new Response(
-        JSON.stringify({ error: "Failed to fetch LinkedIn profile", details: errorText }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
-    }
-
-    const scrapeData = await scrapeResponse.json();
-    console.log("Scrape successful, parsing profile data");
-
-    // Extract profile information from the scraped markdown
-    const markdown = scrapeData.data?.markdown || "";
-    const enrichedData = parseLinkedInProfile(markdown, linkedinUrl);
-
-    console.log("Parsed profile data:", JSON.stringify(enrichedData));
-
-    // Update the contact in the database
+    // Get the existing contact to use their name in the search
     const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
     const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseKey);
 
-    // Only update fields that are empty in the contact
     const { data: existingContact, error: fetchError } = await supabase
       .from("contacts")
       .select("*")
@@ -82,6 +48,96 @@ serve(async (req) => {
         { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
+
+    // Extract LinkedIn username from URL
+    const linkedinUsername = linkedinUrl.replace(/\/$/, "").split("/").pop() || "";
+    
+    // Build a search query using available information
+    const contactName = [existingContact.first_name, existingContact.last_name].filter(Boolean).join(" ");
+    const searchQuery = contactName 
+      ? `${contactName} LinkedIn profile ${linkedinUsername} professional background job title company`
+      : `LinkedIn ${linkedinUsername} professional background job title company`;
+
+    console.log(`Enriching contact ${contactId} using Perplexity search: ${searchQuery}`);
+
+    // Use Perplexity to search for profile information
+    const perplexityResponse = await fetch("https://api.perplexity.ai/chat/completions", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${perplexityApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "llama-3.1-sonar-small-128k-online",
+        messages: [
+          {
+            role: "system",
+            content: `You are a professional profile researcher. Extract structured information about a person from their LinkedIn profile. Return ONLY a JSON object with these fields (use null for unknown values):
+{
+  "firstName": "string or null",
+  "lastName": "string or null", 
+  "title": "current job title string or null",
+  "company": "current company name or null",
+  "department": "one of: Engineering, Sales, Marketing, Product, Finance, Human Resources, Operations, Legal, Customer Success, Strategy, C-Suite, or null",
+  "seniorityLevel": "one of: c_level, vp, director, manager, individual_contributor, or null",
+  "summary": "brief 1-2 sentence professional summary or null"
+}
+Do not include any explanation, just the JSON.`
+          },
+          {
+            role: "user",
+            content: `Find professional information about the person with LinkedIn URL: ${linkedinUrl}. Their name might be: ${contactName || linkedinUsername}`
+          }
+        ],
+        max_tokens: 500,
+        temperature: 0.1,
+      }),
+    });
+
+    if (!perplexityResponse.ok) {
+      const errorText = await perplexityResponse.text();
+      console.error("Perplexity error:", perplexityResponse.status, errorText);
+      return new Response(
+        JSON.stringify({ error: "Failed to search for profile", details: errorText }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const perplexityData = await perplexityResponse.json();
+    console.log("Perplexity response received");
+
+    const responseContent = perplexityData.choices?.[0]?.message?.content || "";
+    
+    // Parse the JSON response from Perplexity
+    let enrichedData = {
+      firstName: null as string | null,
+      lastName: null as string | null,
+      title: null as string | null,
+      department: null as string | null,
+      seniorityLevel: null as string | null,
+      summary: null as string | null,
+    };
+
+    try {
+      // Extract JSON from the response (handle markdown code blocks)
+      const jsonMatch = responseContent.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        const parsed = JSON.parse(jsonMatch[0]);
+        enrichedData = {
+          firstName: parsed.firstName || null,
+          lastName: parsed.lastName || null,
+          title: parsed.title || null,
+          department: parsed.department || null,
+          seniorityLevel: parsed.seniorityLevel || null,
+          summary: parsed.summary || null,
+        };
+      }
+    } catch (parseError) {
+      console.error("Error parsing Perplexity response:", parseError);
+      console.log("Raw response:", responseContent);
+    }
+
+    console.log("Parsed profile data:", JSON.stringify(enrichedData));
 
     // Build update object - only update fields that are missing
     const updates: Record<string, string | null> = {};
@@ -142,107 +198,3 @@ serve(async (req) => {
     );
   }
 });
-
-function parseLinkedInProfile(markdown: string, url: string): {
-  firstName: string | null;
-  lastName: string | null;
-  title: string | null;
-  department: string | null;
-  seniorityLevel: string | null;
-  summary: string | null;
-} {
-  const result = {
-    firstName: null as string | null,
-    lastName: null as string | null,
-    title: null as string | null,
-    department: null as string | null,
-    seniorityLevel: null as string | null,
-    summary: null as string | null,
-  };
-
-  // Try to extract name from the profile
-  // LinkedIn profiles often have the name as a heading
-  const nameMatch = markdown.match(/^#\s*([^\n]+)/m) || 
-                    markdown.match(/^##\s*([^\n]+)/m) ||
-                    markdown.match(/\*\*([A-Z][a-z]+\s+[A-Z][a-z]+)\*\*/);
-  
-  if (nameMatch) {
-    const fullName = nameMatch[1].trim();
-    const nameParts = fullName.split(/\s+/);
-    if (nameParts.length >= 2) {
-      result.firstName = nameParts[0];
-      result.lastName = nameParts.slice(1).join(" ");
-    }
-  }
-
-  // Extract title - look for common patterns
-  const titlePatterns = [
-    /(?:^|\n)([A-Z][^|\n]*(?:Director|Manager|VP|President|CEO|CTO|CFO|CMO|COO|Engineer|Developer|Designer|Lead|Head|Chief|Officer|Analyst|Consultant|Specialist|Coordinator|Executive)[^|\n]*)/mi,
-    /(?:title|position|role)[\s:]+([^\n|]+)/i,
-    /^##?\s*(?:About|Experience)\s*\n+([^\n]+)/mi,
-  ];
-  
-  for (const pattern of titlePatterns) {
-    const match = markdown.match(pattern);
-    if (match && match[1]) {
-      const title = match[1].trim().replace(/\*\*/g, "").slice(0, 100);
-      if (title.length > 3 && title.length < 100) {
-        result.title = title;
-        break;
-      }
-    }
-  }
-
-  // Detect seniority level from title
-  if (result.title) {
-    const titleLower = result.title.toLowerCase();
-    if (titleLower.includes("ceo") || titleLower.includes("cto") || titleLower.includes("cfo") || 
-        titleLower.includes("cmo") || titleLower.includes("coo") || titleLower.includes("chief") ||
-        titleLower.includes("founder") || titleLower.includes("president")) {
-      result.seniorityLevel = "c_level";
-    } else if (titleLower.includes("vp") || titleLower.includes("vice president")) {
-      result.seniorityLevel = "vp";
-    } else if (titleLower.includes("director")) {
-      result.seniorityLevel = "director";
-    } else if (titleLower.includes("manager") || titleLower.includes("lead") || titleLower.includes("head of")) {
-      result.seniorityLevel = "manager";
-    } else {
-      result.seniorityLevel = "individual_contributor";
-    }
-  }
-
-  // Try to detect department from title or content
-  const deptPatterns = [
-    /(?:engineering|development|software|tech|it|technology)/i,
-    /(?:sales|business development|revenue)/i,
-    /(?:marketing|brand|growth|demand gen)/i,
-    /(?:product|ux|design)/i,
-    /(?:finance|accounting|fp&a)/i,
-    /(?:hr|human resources|people|talent)/i,
-    /(?:operations|ops)/i,
-    /(?:legal|compliance)/i,
-    /(?:customer success|cs|support)/i,
-  ];
-
-  const deptLabels = [
-    "Engineering", "Sales", "Marketing", "Product", 
-    "Finance", "Human Resources", "Operations", "Legal", "Customer Success"
-  ];
-
-  const searchText = (result.title || "") + " " + markdown.slice(0, 2000);
-  for (let i = 0; i < deptPatterns.length; i++) {
-    if (deptPatterns[i].test(searchText)) {
-      result.department = deptLabels[i];
-      break;
-    }
-  }
-
-  // Extract a summary - first paragraph after about section or first substantive text
-  const summaryMatch = markdown.match(/(?:about|summary)\s*\n+([^\n]{50,300})/i) ||
-                       markdown.match(/\n\n([A-Z][^\n]{50,300})/);
-  if (summaryMatch) {
-    result.summary = summaryMatch[1].trim().slice(0, 200);
-  }
-
-  return result;
-}
