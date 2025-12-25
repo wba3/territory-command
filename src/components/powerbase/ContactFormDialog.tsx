@@ -6,13 +6,14 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
-import { Loader2 } from "lucide-react";
+import { Loader2, Users } from "lucide-react";
 import { Contact, PersonaType, SeniorityLevel, RelationshipDots } from "./ContactCard";
 
 interface ContactFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   contact?: Contact | null;
+  contacts?: Contact[]; // All contacts for "Reports To" dropdown
   onSubmit: (data: Partial<Contact>) => Promise<void>;
   isLoading?: boolean;
 }
@@ -40,6 +41,7 @@ export const ContactFormDialog = ({
   open,
   onOpenChange,
   contact,
+  contacts = [],
   onSubmit,
   isLoading,
 }: ContactFormDialogProps) => {
@@ -55,7 +57,11 @@ export const ContactFormDialog = ({
     persona_type: "unknown" as PersonaType,
     relationship_strength: 0,
     engagement_notes: "",
+    reports_to: null as string | null,
   });
+
+  // Filter out current contact from the "Reports To" options to prevent self-reference
+  const reportsToOptions = contacts.filter((c) => c.id !== contact?.id);
 
   useEffect(() => {
     if (contact) {
@@ -71,6 +77,7 @@ export const ContactFormDialog = ({
         persona_type: contact.persona_type || "unknown",
         relationship_strength: contact.relationship_strength || 0,
         engagement_notes: contact.engagement_notes || "",
+        reports_to: contact.reports_to || null,
       });
     } else {
       setFormData({
@@ -85,6 +92,7 @@ export const ContactFormDialog = ({
         persona_type: "unknown",
         relationship_strength: 0,
         engagement_notes: "",
+        reports_to: null,
       });
     }
   }, [contact, open]);
@@ -94,7 +102,13 @@ export const ContactFormDialog = ({
     await onSubmit({
       ...formData,
       seniority_level: formData.seniority_level || null,
+      reports_to: formData.reports_to || null,
     });
+  };
+
+  const getContactDisplayName = (c: Contact) => {
+    const name = [c.first_name, c.last_name].filter(Boolean).join(" ");
+    return name || "Unknown";
   };
 
   return (
@@ -225,6 +239,42 @@ export const ContactFormDialog = ({
                 </SelectContent>
               </Select>
             </div>
+          </div>
+
+          {/* Reports To */}
+          <div className="space-y-2">
+            <Label className="flex items-center gap-2">
+              <Users className="h-4 w-4" />
+              Reports To
+            </Label>
+            <Select
+              value={formData.reports_to || "none"}
+              onValueChange={(value) =>
+                setFormData((prev) => ({ ...prev, reports_to: value === "none" ? null : value }))
+              }
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select manager (optional)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">
+                  <span className="text-muted-foreground">No manager (top of hierarchy)</span>
+                </SelectItem>
+                {reportsToOptions.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    <div className="flex items-center gap-2">
+                      <span>{getContactDisplayName(c)}</span>
+                      {c.title && (
+                        <span className="text-muted-foreground text-xs">• {c.title}</span>
+                      )}
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs text-muted-foreground">
+              Select who this contact reports to in order to build the org hierarchy
+            </p>
           </div>
 
           {/* Relationship Strength */}
