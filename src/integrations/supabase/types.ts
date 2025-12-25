@@ -240,6 +240,59 @@ export type Database = {
           },
         ]
       }
+      firecrawl_monitors: {
+        Row: {
+          account_id: string
+          crawl_frequency: string | null
+          created_at: string
+          id: string
+          is_active: boolean | null
+          keyword_filters: string[] | null
+          last_crawl_at: string | null
+          last_crawl_error: string | null
+          last_crawl_status: string | null
+          monitor_type: string
+          target_url: string
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          crawl_frequency?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean | null
+          keyword_filters?: string[] | null
+          last_crawl_at?: string | null
+          last_crawl_error?: string | null
+          last_crawl_status?: string | null
+          monitor_type: string
+          target_url: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          crawl_frequency?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean | null
+          keyword_filters?: string[] | null
+          last_crawl_at?: string | null
+          last_crawl_error?: string | null
+          last_crawl_status?: string | null
+          monitor_type?: string
+          target_url?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "firecrawl_monitors_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       forecast_updates: {
         Row: {
           account_id: string
@@ -292,6 +345,68 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "forecast_updates_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      research: {
+        Row: {
+          account_id: string
+          action_taken: boolean | null
+          content: string
+          created_at: string
+          id: string
+          is_actionable: boolean | null
+          relevance_score: number | null
+          research_type: string
+          source_date: string | null
+          source_name: string | null
+          source_url: string | null
+          summary: string | null
+          tags: string[] | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          action_taken?: boolean | null
+          content: string
+          created_at?: string
+          id?: string
+          is_actionable?: boolean | null
+          relevance_score?: number | null
+          research_type: string
+          source_date?: string | null
+          source_name?: string | null
+          source_url?: string | null
+          summary?: string | null
+          tags?: string[] | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          action_taken?: boolean | null
+          content?: string
+          created_at?: string
+          id?: string
+          is_actionable?: boolean | null
+          relevance_score?: number | null
+          research_type?: string
+          source_date?: string | null
+          source_name?: string | null
+          source_url?: string | null
+          summary?: string | null
+          tags?: string[] | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "research_account_id_fkey"
             columns: ["account_id"]
             isOneToOne: false
             referencedRelation: "accounts"
