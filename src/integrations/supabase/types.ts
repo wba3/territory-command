@@ -159,6 +159,87 @@ export type Database = {
         }
         Relationships: []
       }
+      contacts: {
+        Row: {
+          account_id: string
+          created_at: string
+          department: string | null
+          email: string | null
+          engagement_notes: string | null
+          first_name: string | null
+          id: string
+          last_contact_date: string | null
+          last_name: string | null
+          linkedin_url: string | null
+          org_chart_position: Json | null
+          persona_type: string | null
+          phone: string | null
+          relationship_strength: number | null
+          reports_to: string | null
+          seniority_level: string | null
+          source: string | null
+          title: string | null
+          updated_at: string
+        }
+        Insert: {
+          account_id: string
+          created_at?: string
+          department?: string | null
+          email?: string | null
+          engagement_notes?: string | null
+          first_name?: string | null
+          id?: string
+          last_contact_date?: string | null
+          last_name?: string | null
+          linkedin_url?: string | null
+          org_chart_position?: Json | null
+          persona_type?: string | null
+          phone?: string | null
+          relationship_strength?: number | null
+          reports_to?: string | null
+          seniority_level?: string | null
+          source?: string | null
+          title?: string | null
+          updated_at?: string
+        }
+        Update: {
+          account_id?: string
+          created_at?: string
+          department?: string | null
+          email?: string | null
+          engagement_notes?: string | null
+          first_name?: string | null
+          id?: string
+          last_contact_date?: string | null
+          last_name?: string | null
+          linkedin_url?: string | null
+          org_chart_position?: Json | null
+          persona_type?: string | null
+          phone?: string | null
+          relationship_strength?: number | null
+          reports_to?: string | null
+          seniority_level?: string | null
+          source?: string | null
+          title?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contacts_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "contacts_reports_to_fkey"
+            columns: ["reports_to"]
+            isOneToOne: false
+            referencedRelation: "contacts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
