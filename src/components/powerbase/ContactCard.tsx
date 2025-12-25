@@ -119,6 +119,9 @@ export const ContactCard = ({ contact, onExpand, isDragging, compact }: ContactC
       {onExpand && (
         <button
           onClick={handleExpandClick}
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
           className="absolute top-2 right-2 p-1.5 rounded-full bg-background/80 hover:bg-background text-muted-foreground hover:text-foreground transition-colors shadow-sm"
           aria-label="View contact details"
         >
