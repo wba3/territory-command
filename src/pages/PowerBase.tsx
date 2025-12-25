@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { ArrowLeft, Plus, Users, ZoomIn, ZoomOut, Loader2, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Plus, Users, ZoomIn, ZoomOut, Loader2, Trash2, Upload, Sparkles } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
@@ -121,6 +121,38 @@ const PowerBase = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["contacts", accountId] });
+    },
+  });
+
+  // Enrich contact from LinkedIn
+  const enrichMutation = useMutation({
+    mutationFn: async (contact: Contact) => {
+      if (!contact.linkedin_url) {
+        throw new Error("No LinkedIn URL available for this contact");
+      }
+      const { data, error } = await supabase.functions.invoke("enrich-contact", {
+        body: { contactId: contact.id, linkedinUrl: contact.linkedin_url },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["contacts", accountId] });
+      const enrichedCount = data?.enrichedFields?.length || 0;
+      toast({ 
+        title: "Contact enriched", 
+        description: enrichedCount > 0 
+          ? `Updated ${enrichedCount} field(s) from LinkedIn` 
+          : "No new information found" 
+      });
+    },
+    onError: (error: Error) => {
+      toast({ 
+        title: "Enrichment failed", 
+        description: error.message,
+        variant: "destructive" 
+      });
     },
   });
 
@@ -435,7 +467,7 @@ const PowerBase = () => {
                 )}
               </div>
 
-              <SheetFooter className="mt-8">
+              <SheetFooter className="mt-8 flex-wrap gap-2">
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button variant="destructive" size="sm">
@@ -458,6 +490,21 @@ const PowerBase = () => {
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
+                {selectedContact.linkedin_url && (
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => enrichMutation.mutate(selectedContact)}
+                    disabled={enrichMutation.isPending}
+                  >
+                    {enrichMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <Sparkles className="h-4 w-4 mr-2" />
+                    )}
+                    Enrich from LinkedIn
+                  </Button>
+                )}
                 <Button onClick={handleEditClick}>Edit Contact</Button>
               </SheetFooter>
             </>
