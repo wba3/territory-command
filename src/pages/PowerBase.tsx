@@ -1,83 +1,166 @@
+import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { ArrowLeft, Plus, Users, ZoomIn, ZoomOut } from "lucide-react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { ArrowLeft, Plus, Users, ZoomIn, ZoomOut, Loader2, Trash2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { toast } from "@/hooks/use-toast";
+import { OrgChart } from "@/components/powerbase/OrgChart";
+import { ContactFormDialog } from "@/components/powerbase/ContactFormDialog";
+import { Contact, PersonaType, getPersonaLabel } from "@/components/powerbase/ContactCard";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription, SheetFooter } from "@/components/ui/sheet";
 import { Badge } from "@/components/ui/badge";
-
-// Placeholder org structure
-const orgData = {
-  ceo: { id: "1", name: "James Miller", title: "CEO", relationship: "Unknown" },
-  reports: [
-    {
-      id: "2",
-      name: "Michael Roberts",
-      title: "CTO",
-      relationship: "Decision Maker",
-      reports: [
-        { id: "3", name: "Sarah Chen", title: "VP Engineering", relationship: "Champion" },
-        { id: "4", name: "Emily Watson", title: "Director IT", relationship: "Influencer" },
-      ],
-    },
-    {
-      id: "5",
-      name: "Lisa Park",
-      title: "CFO",
-      relationship: "Blocker",
-      reports: [
-        { id: "6", name: "David Kim", title: "VP Finance", relationship: "Unknown" },
-      ],
-    },
-    {
-      id: "7",
-      name: "Tom Wilson",
-      title: "COO",
-      relationship: "Neutral",
-      reports: [],
-    },
-  ],
-};
-
-const getRelationshipColor = (relationship: string) => {
-  switch (relationship) {
-    case "Champion":
-      return "bg-status-won/10 text-status-won border-status-won/30";
-    case "Decision Maker":
-      return "bg-primary/10 text-primary border-primary/30";
-    case "Influencer":
-      return "bg-status-active/10 text-status-active border-status-active/30";
-    case "Blocker":
-      return "bg-status-at-risk/10 text-status-at-risk border-status-at-risk/30";
-    default:
-      return "bg-muted text-muted-foreground border-border";
-  }
-};
-
-const PersonCard = ({ person }: { person: typeof orgData.ceo }) => (
-  <div className={`flex flex-col items-center p-4 rounded-xl border-2 bg-card ${getRelationshipColor(person.relationship)} min-w-[160px]`}>
-    <Avatar className="h-12 w-12 mb-2">
-      <AvatarFallback className="bg-background text-foreground">
-        {person.name.split(" ").map((n) => n[0]).join("")}
-      </AvatarFallback>
-    </Avatar>
-    <p className="font-medium text-sm text-foreground text-center">{person.name}</p>
-    <p className="text-xs text-muted-foreground text-center">{person.title}</p>
-    <Badge variant="outline" className="mt-2 text-xs">
-      {person.relationship}
-    </Badge>
-  </div>
-);
+import { RelationshipDots, getPersonaColor } from "@/components/powerbase/ContactCard";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
 const PowerBase = () => {
-  const { id } = useParams();
+  const { id: accountId } = useParams();
+  const queryClient = useQueryClient();
+  const [zoom, setZoom] = useState(1);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+
+  // Fetch account
+  const { data: account } = useQuery({
+    queryKey: ["account", accountId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("accounts")
+        .select("*")
+        .eq("id", accountId)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+    enabled: !!accountId,
+  });
+
+  // Fetch contacts
+  const { data: contacts = [], isLoading } = useQuery({
+    queryKey: ["contacts", accountId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("contacts")
+        .select("*")
+        .eq("account_id", accountId)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return (data || []).map((c) => ({
+        ...c,
+        persona_type: c.persona_type as PersonaType,
+        org_chart_position: (c.org_chart_position as { x: number; y: number }) || { x: 0, y: 0 },
+      })) as Contact[];
+    },
+    enabled: !!accountId,
+  });
+
+  // Create contact
+  const createMutation = useMutation({
+    mutationFn: async (data: Partial<Contact>) => {
+      const { error } = await supabase.from("contacts").insert({
+        account_id: accountId,
+        ...data,
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["contacts", accountId] });
+      setIsFormOpen(false);
+      toast({ title: "Contact added" });
+    },
+    onError: () => {
+      toast({ title: "Failed to add contact", variant: "destructive" });
+    },
+  });
+
+  // Update contact
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: Partial<Contact> }) => {
+      const { error } = await supabase.from("contacts").update(data).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["contacts", accountId] });
+      setIsFormOpen(false);
+      setSelectedContact(null);
+      toast({ title: "Contact updated" });
+    },
+    onError: () => {
+      toast({ title: "Failed to update contact", variant: "destructive" });
+    },
+  });
+
+  // Delete contact
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("contacts").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["contacts", accountId] });
+      setIsSheetOpen(false);
+      setSelectedContact(null);
+      toast({ title: "Contact deleted" });
+    },
+    onError: () => {
+      toast({ title: "Failed to delete contact", variant: "destructive" });
+    },
+  });
+
+  // Update position
+  const updatePositionMutation = useMutation({
+    mutationFn: async ({ id, position }: { id: string; position: { x: number; y: number } }) => {
+      const { error } = await supabase
+        .from("contacts")
+        .update({ org_chart_position: position })
+        .eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["contacts", accountId] });
+    },
+  });
+
+  const handleFormSubmit = async (data: Partial<Contact>) => {
+    if (selectedContact) {
+      await updateMutation.mutateAsync({ id: selectedContact.id, data });
+    } else {
+      await createMutation.mutateAsync(data);
+    }
+  };
+
+  const handleContactClick = (contact: Contact) => {
+    setSelectedContact(contact);
+    setIsSheetOpen(true);
+  };
+
+  const handleEditClick = () => {
+    setIsSheetOpen(false);
+    setIsFormOpen(true);
+  };
+
+  const handleDragEnd = (contactId: string, newPosition: { x: number; y: number }) => {
+    updatePositionMutation.mutate({ id: contactId, position: newPosition });
+  };
+
+  // Calculate summary stats
+  const stats = contacts.reduce(
+    (acc, c) => {
+      acc[c.persona_type] = (acc[c.persona_type] || 0) + 1;
+      return acc;
+    },
+    {} as Record<PersonaType, number>
+  );
 
   return (
     <div className="space-y-6">
       {/* Back Button */}
       <Button variant="ghost" size="sm" asChild className="gap-2">
-        <Link to={`/account/${id}`}>
+        <Link to={`/account/${accountId}`}>
           <ArrowLeft className="h-4 w-4" />
-          Back to Account
+          Back to {account?.name || "Account"}
         </Link>
       </Button>
 
@@ -86,17 +169,17 @@ const PowerBase = () => {
         <div>
           <h1 className="text-2xl font-semibold text-foreground">Power Base Map</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Organizational influence and relationship mapping
+            {account?.name} • {contacts.length} contacts
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="icon">
+          <Button variant="outline" size="icon" onClick={() => setZoom((z) => Math.max(0.5, z - 0.1))}>
             <ZoomOut className="h-4 w-4" />
           </Button>
-          <Button variant="outline" size="icon">
+          <Button variant="outline" size="icon" onClick={() => setZoom((z) => Math.min(1.5, z + 0.1))}>
             <ZoomIn className="h-4 w-4" />
           </Button>
-          <Button>
+          <Button onClick={() => { setSelectedContact(null); setIsFormOpen(true); }}>
             <Plus className="h-4 w-4 mr-2" />
             Add Contact
           </Button>
@@ -106,15 +189,19 @@ const PowerBase = () => {
       {/* Legend */}
       <Card className="border-border">
         <CardContent className="pt-4">
-          <div className="flex items-center gap-6 text-sm">
-            <span className="text-muted-foreground">Relationship:</span>
+          <div className="flex items-center gap-6 text-sm flex-wrap">
+            <span className="text-muted-foreground">Persona Type:</span>
             <div className="flex items-center gap-2">
               <div className="h-3 w-3 rounded-full bg-status-won" />
               <span>Champion</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="h-3 w-3 rounded-full bg-primary" />
-              <span>Decision Maker</span>
+              <span>Economic Buyer</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="h-3 w-3 rounded-full bg-purple-500" />
+              <span>Technical Buyer</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="h-3 w-3 rounded-full bg-status-active" />
@@ -140,48 +227,27 @@ const PowerBase = () => {
             Organization Chart
           </CardTitle>
           <CardDescription>
-            Click on a person to view details or drag to reposition
+            Click on a person to view details. Drag to reposition.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-col items-center py-8 overflow-x-auto">
-            {/* CEO Level */}
-            <PersonCard person={orgData.ceo} />
-            
-            {/* Connector Line */}
-            <div className="w-px h-8 bg-border" />
-            <div className="w-1/2 h-px bg-border" />
-            
-            {/* C-Suite Level */}
-            <div className="flex items-start gap-8 mt-4">
-              {orgData.reports.map((exec, idx) => (
-                <div key={exec.id} className="flex flex-col items-center">
-                  {/* Vertical connector */}
-                  <div className="w-px h-4 bg-border" />
-                  <PersonCard person={exec} />
-                  
-                  {/* Reports */}
-                  {exec.reports.length > 0 && (
-                    <>
-                      <div className="w-px h-6 bg-border" />
-                      <div className="flex items-start gap-4">
-                        {exec.reports.map((report) => (
-                          <div key={report.id} className="flex flex-col items-center">
-                            <div className="w-px h-4 bg-border" />
-                            <PersonCard person={report} />
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
-                </div>
-              ))}
+          {isLoading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
             </div>
-          </div>
+          ) : (
+            <div style={{ transform: `scale(${zoom})`, transformOrigin: "top center", transition: "transform 0.2s" }}>
+              <OrgChart
+                contacts={contacts}
+                onContactClick={handleContactClick}
+                onDragEnd={handleDragEnd}
+              />
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Placeholder for interactive features */}
+      {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="border-border">
           <CardHeader>
@@ -191,23 +257,27 @@ const PowerBase = () => {
             <div className="space-y-3">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Champions</span>
-                <span className="font-medium">1</span>
+                <span className="font-medium">{stats.champion || 0}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">Decision Makers</span>
-                <span className="font-medium">1</span>
+                <span className="text-muted-foreground">Economic Buyers</span>
+                <span className="font-medium">{stats.economic_buyer || 0}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Technical Buyers</span>
+                <span className="font-medium">{stats.technical_buyer || 0}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Influencers</span>
-                <span className="font-medium">1</span>
+                <span className="font-medium">{stats.influencer || 0}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Blockers</span>
-                <span className="font-medium text-status-at-risk">1</span>
+                <span className="font-medium text-status-at-risk">{stats.blocker || 0}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Unknown</span>
-                <span className="font-medium">3</span>
+                <span className="font-medium">{stats.unknown || 0}</span>
               </div>
             </div>
           </CardContent>
@@ -215,22 +285,147 @@ const PowerBase = () => {
 
         <Card className="border-border">
           <CardHeader>
-            <CardTitle>Recommended Actions</CardTitle>
+            <CardTitle>Coverage Analysis</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3 text-sm">
-              <div className="p-3 rounded-lg bg-status-at-risk/10 border border-status-at-risk/20">
-                <p className="font-medium text-status-at-risk">Address CFO Concerns</p>
-                <p className="text-muted-foreground mt-1">Lisa Park flagged as blocker - schedule ROI discussion</p>
-              </div>
-              <div className="p-3 rounded-lg bg-muted">
-                <p className="font-medium">Map Unknown Relationships</p>
-                <p className="text-muted-foreground mt-1">3 contacts need relationship classification</p>
-              </div>
+              {!stats.champion && (
+                <div className="p-3 rounded-lg bg-status-at-risk/10 border border-status-at-risk/20">
+                  <p className="font-medium text-status-at-risk">No Champion Identified</p>
+                  <p className="text-muted-foreground mt-1">Identify and develop an internal champion</p>
+                </div>
+              )}
+              {!stats.economic_buyer && (
+                <div className="p-3 rounded-lg bg-status-active/10 border border-status-active/20">
+                  <p className="font-medium text-status-active">No Economic Buyer Mapped</p>
+                  <p className="text-muted-foreground mt-1">Identify who controls the budget</p>
+                </div>
+              )}
+              {stats.blocker && stats.blocker > 0 && (
+                <div className="p-3 rounded-lg bg-status-at-risk/10 border border-status-at-risk/20">
+                  <p className="font-medium text-status-at-risk">Blockers Present</p>
+                  <p className="text-muted-foreground mt-1">{stats.blocker} blocker(s) - develop mitigation strategy</p>
+                </div>
+              )}
+              {stats.champion && stats.economic_buyer && !stats.blocker && (
+                <div className="p-3 rounded-lg bg-status-won/10 border border-status-won/20">
+                  <p className="font-medium text-status-won">Strong Coverage</p>
+                  <p className="text-muted-foreground mt-1">Champion and Economic Buyer identified</p>
+                </div>
+              )}
             </div>
           </CardContent>
         </Card>
       </div>
+
+      {/* Contact Form Dialog */}
+      <ContactFormDialog
+        open={isFormOpen}
+        onOpenChange={setIsFormOpen}
+        contact={selectedContact}
+        onSubmit={handleFormSubmit}
+        isLoading={createMutation.isPending || updateMutation.isPending}
+      />
+
+      {/* Contact Detail Sheet */}
+      <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
+        <SheetContent className="w-[400px] sm:w-[540px]">
+          {selectedContact && (
+            <>
+              <SheetHeader>
+                <SheetTitle>
+                  {[selectedContact.first_name, selectedContact.last_name].filter(Boolean).join(" ") || "Unknown"}
+                </SheetTitle>
+                <SheetDescription>{selectedContact.title || "No title"}</SheetDescription>
+              </SheetHeader>
+
+              <div className="mt-6 space-y-6">
+                {/* Persona & Relationship */}
+                <div className="flex items-center gap-4">
+                  <Badge className={getPersonaColor(selectedContact.persona_type)}>
+                    {getPersonaLabel(selectedContact.persona_type)}
+                  </Badge>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">Relationship:</span>
+                    <RelationshipDots strength={selectedContact.relationship_strength} />
+                  </div>
+                </div>
+
+                {/* Contact Info */}
+                <div className="space-y-3">
+                  {selectedContact.email && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">Email</p>
+                      <a href={`mailto:${selectedContact.email}`} className="text-primary hover:underline">
+                        {selectedContact.email}
+                      </a>
+                    </div>
+                  )}
+                  {selectedContact.phone && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">Phone</p>
+                      <p>{selectedContact.phone}</p>
+                    </div>
+                  )}
+                  {selectedContact.linkedin_url && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">LinkedIn</p>
+                      <a
+                        href={selectedContact.linkedin_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-primary hover:underline"
+                      >
+                        View Profile
+                      </a>
+                    </div>
+                  )}
+                  {selectedContact.department && (
+                    <div>
+                      <p className="text-xs text-muted-foreground">Department</p>
+                      <p>{selectedContact.department}</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Notes */}
+                {selectedContact.engagement_notes && (
+                  <div>
+                    <p className="text-xs text-muted-foreground mb-1">Engagement Notes</p>
+                    <p className="text-sm bg-muted/50 p-3 rounded-lg">{selectedContact.engagement_notes}</p>
+                  </div>
+                )}
+              </div>
+
+              <SheetFooter className="mt-8">
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="destructive" size="sm">
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Delete
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete Contact?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This will permanently remove this contact from the power base.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => deleteMutation.mutate(selectedContact.id)}>
+                        Delete
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+                <Button onClick={handleEditClick}>Edit Contact</Button>
+              </SheetFooter>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };
