@@ -8,6 +8,7 @@ import {
   Target,
   Moon,
   Sun,
+  FileSearch,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import { useState, useEffect } from "react";
 const navigation = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Forecast", href: "/forecast", icon: TrendingUp },
+  { name: "Research Hub", href: "/research", icon: FileSearch },
   { name: "Settings", href: "/settings", icon: Settings },
 ];
 
