@@ -323,6 +323,7 @@ const PowerBase = () => {
         open={isFormOpen}
         onOpenChange={setIsFormOpen}
         contact={selectedContact}
+        contacts={contacts}
         onSubmit={handleFormSubmit}
         isLoading={createMutation.isPending || updateMutation.isPending}
       />
