@@ -1,0 +1,30 @@
+{
+  "mcpServers": {
+    "supabase": {
+      "command": "npx",
+      "args": ["-y", "@supabase/mcp-server"],
+      "env": {
+        "SUPABASE_URL": "${SUPABASE_URL}",
+        "SUPABASE_SERVICE_ROLE_KEY": "${SUPABASE_SERVICE_ROLE_KEY}"
+      }
+    },
+    "stripe-crm": {
+      "command": "echo",
+      "args": ["PLACEHOLDER: Replace with Stripe internal CRM/Salesforce MCP server command when available"],
+      "env": {},
+      "disabled": true
+    },
+    "stripe-billing": {
+      "command": "echo",
+      "args": ["PLACEHOLDER: Replace with Stripe internal billing/spend data MCP server command when available"],
+      "env": {},
+      "disabled": true
+    },
+    "stripe-internal-docs": {
+      "command": "echo",
+      "args": ["PLACEHOLDER: Replace with Stripe internal documentation/wiki MCP server command when available"],
+      "env": {},
+      "disabled": true
+    }
+  }
+}
